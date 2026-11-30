@@ -8,7 +8,7 @@ STATE = "seen.json"
 HP = re.compile(r"(?<![\d.,٫])(2[.,٫]25|٢[.,٫]٢٥)(?!\d)")
 HEADERS = {"Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8"}
 # price filter is in piasters: 10,000-28,000 EGP
-PARAMS = {}
+PARAMS = {"s": "price-asc-rank", "low-price": MIN_PRICE, "high-price": MAX_PRICE}
 
 seen = json.load(open(STATE)) if os.path.exists(STATE) else {}
 
