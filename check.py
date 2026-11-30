@@ -158,10 +158,12 @@ def log_hist(asin, price, title):
 
 
 def process(asin, title, price):
+    now = int(time.time())
     old = seen.get(asin)
     if isinstance(old, (int, float)):  # migrate old format
         old = {"last": old, "low": old}
-    fresh = old is None
+    seen_t = old.get("t", now) if old else now  # entries without t default to now: no flood
+    fresh = old is None or now - seen_t > 7 * 86400
     last = price if fresh else old["last"]
     low = min(old["low"], price) if old else price
     alert, new_last = fresh, last
@@ -185,7 +187,8 @@ def process(asin, title, price):
            f"🛒 Product Link: https://www.amazon.eg/dp/{asin}")
     if old is None or old.get("p") != price or not old.get("logged"):
         log_hist(asin, price, title)
-    seen[asin] = {"last": new_last, "low": low, "p": price, "logged": True}
+    t = seen_t if now - seen_t <= 3600 else now  # refresh at most hourly
+    seen[asin] = {"last": new_last, "low": low, "p": price, "logged": True, "t": t}
 
 
 def block(now, failed):
@@ -204,12 +207,18 @@ def block(now, failed):
 
 def run():
     now = int(time.time())
+    for k in [k for k, v in seen.items() if isinstance(v, dict) and now - v.get("t", now) > 90 * 86400]:
+        del seen[k]
     commands()
     active = [w for w in cfg["watches"] if not w.get("paused")]
     if not active:
         print("no active watches")
         return
-    w = active[(now // 300) % len(active)]  # one query per run, rotating
+    # one query per run, rotating; earlier watches get higher weight
+    cycle = [i for i in range(len(active)) for _ in range(len(active) - i)]
+    rot = state.get("rot", 0)
+    state["rot"] = rot + 1
+    w = active[cycle[rot % len(cycle)]]
     soup = fetch(w)
     block(now, soup is None)
     if soup is None:
