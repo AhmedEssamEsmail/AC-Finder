@@ -9,10 +9,10 @@ API = f"https://api.telegram.org/bot{TOKEN}"
 HEADERS = {"Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8"}
 PROFILES = ["chrome124", "chrome120", "safari17_0", "edge101", "chrome116", "chrome110"]
 AR = str.maketrans("٠١٢٣٤٥٦٧٨٩٫", "0123456789.")
-DEFAULTS = {"offset": 0, "min_drop_pct": 1, "min_drop_egp": 100, "block_alert_min": 60, "watches": []}
+DEFAULTS = {"offset": 0, "min_drop_egp": 1000, "block_alert_min": 60, "watches": []}
 HELP = ("/add keyword | max price | must-contain | exclude1,exclude2\n"
         "/list\n/remove N\n/setprice N price\n/pause N\n/resume N\n"
-        "/mindrop PCT EGP\n/history ASIN")
+        "/mindrop EGP\n/history ASIN")
 
 
 def load(path, default):
@@ -74,7 +74,7 @@ def handle(text):
             return "✅ Added\n" + fmt(len(w), item)
         if cmd == "/list":
             body = "\n".join(fmt(i, x) for i, x in enumerate(w, 1)) or "No watches yet."
-            return f"{body}\n\nMin drop: {cfg['min_drop_pct']:g}% and {cfg['min_drop_egp']:g} EGP"
+            return f"{body}\n\nMin drop: {cfg['min_drop_egp']:g} EGP"
         if cmd == "/remove":
             return f"🗑 Removed: {w.pop(idx(arg))['q']}"
         if cmd == "/setprice":
@@ -87,9 +87,8 @@ def handle(text):
             w[i]["paused"] = cmd == "/pause"
             return "✅ Updated\n" + fmt(i + 1, w[i])
         if cmd == "/mindrop":
-            pct, egp = arg.split()
-            cfg["min_drop_pct"], cfg["min_drop_egp"] = float(pct), float(egp)
-            return f"✅ Alert only if drop ≥ {pct}% and ≥ {egp} EGP"
+            cfg["min_drop_egp"] = float(arg)
+            return f"✅ Alert only if drop ≥ {arg} EGP"
         if cmd == "/history":
             with open(HIST, encoding="utf-8") as f:
                 rows = [r for r in csv.reader(f) if len(r) > 3 and r[1] == arg.upper()]
@@ -220,7 +219,7 @@ def process(asin, title, price):
     alert, new_last = fresh, last
     if not fresh and price < last:
         drop = last - price
-        if drop >= cfg["min_drop_egp"] and drop / last * 100 >= cfg["min_drop_pct"]:
+        if drop >= cfg["min_drop_egp"]:
             alert, new_last = True, price
         # smaller drops keep the baseline, so repeated small drops add up
     # rises and holds keep the baseline, so drops are measured from it

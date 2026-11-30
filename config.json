@@ -1,7 +1,6 @@
 {
  "offset": 295165198,
- "min_drop_pct": 1,
- "min_drop_egp": 100,
+ "min_drop_egp": 1000,
  "block_alert_min": 60,
  "watches": [
   {
