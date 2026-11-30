@@ -67,6 +67,8 @@ def handle(text):
                     "paused": False}
             if not item["q"] or item["max"] <= 0:
                 raise ValueError
+            if any(x["q"].strip().lower() == item["q"].lower() for x in w):
+                return "⚠️ Already watching that query."
             w.append(item)
             return "✅ Added\n" + fmt(len(w), item)
         if cmd == "/list":
@@ -155,21 +157,20 @@ def log_hist(asin, price, title):
                      int(price) if price % 1 == 0 else price, title[:120]])
 
 
-def process(asin, title, price, now):
+def process(asin, title, price):
     old = seen.get(asin)
     if isinstance(old, (int, float)):  # migrate old format
-        old = {"last": old, "low": old, "p": old}
-    fresh = old is None or now - old.get("t", 0) > 12 * 3600
+        old = {"last": old, "low": old}
+    fresh = old is None
     last = price if fresh else old["last"]
     low = min(old["low"], price) if old else price
     alert, new_last = fresh, last
-    if fresh or price > last:
-        new_last = price
-    elif price < last:
+    if not fresh and price < last:
         drop = last - price
         if drop >= cfg["min_drop_egp"] and drop / last * 100 >= cfg["min_drop_pct"]:
             alert, new_last = True, price
         # smaller drops keep the baseline, so repeated small drops add up
+    # rises and holds keep the baseline, so drops are measured from it
     if alert:
         saving = (f"\n📉 SAVING: {last - price:,.0f} EGP ({(last - price) / last * 100:.1f}%)"
                   if price < last else "")
@@ -182,10 +183,9 @@ def process(asin, title, price, now):
            f"{saving}\n"
            "━━━━━━━━━━━━━━━━━━\n"
            f"🛒 Product Link: https://www.amazon.eg/dp/{asin}")
-    if old is None or old.get("p") != price:
+    if old is None or old.get("p") != price or not old.get("logged"):
         log_hist(asin, price, title)
-    t = now if old is None or now - old.get("t", 0) > 3600 else old["t"]
-    seen[asin] = {"last": new_last, "low": low, "p": price, "t": t}
+    seen[asin] = {"last": new_last, "low": low, "p": price, "logged": True}
 
 
 def block(now, failed):
@@ -230,7 +230,7 @@ def run():
             continue
         title = h2.get_text(" ", strip=True)
         if w.get("min", 0) <= price < w["max"] and matches(title, w):
-            process(asin, title, price, now)
+            process(asin, title, price)
 
 
 if __name__ == "__main__":
