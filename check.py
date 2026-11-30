@@ -67,9 +67,24 @@ def run():
                 continue
             price = float(digits)
             if MIN_PRICE <= price < MAX_PRICE:
-                matched += 1
-            if MIN_PRICE <= price < MAX_PRICE and price < seen.get(asin, 1e12):
-                seen[asin] = price
+                    old = seen.get(asin)
+                if isinstance(old, (int, float)):  # migrate old format
+                    old = {"last": old, "low": old}
+                if old is None or price < old["last"]:
+                    last = old["last"] if old else price
+                    low = min(old["low"], price) if old else price
+                    saving = f"\n📉 SAVING: {last - price:,.0f} EGP ({(last - price) / last * 100:.1f}%)" if old else ""
+                    notify(
+                        "🚨 Price Update\n"
+                        "━━━━━━━━━━━━━━━━━━\n"
+                        f"📦 {title[:100]}\n\n"
+                        f"- Last Price: {last:,.0f} EGP\n"
+                        f"- Current: {price:,.0f} EGP\n"
+                        f"- Lowest Recorded: {low:,.0f} EGP"
+                        f"{saving}\n"
+                        "━━━━━━━━━━━━━━━━━━\n"
+                        f"🛒 Product Link: https://www.amazon.eg/dp/{asin}")
+                seen[asin] = {"last": price, "low": min(old["low"], price) if old else price}
                 notify(f"{title[:150]}\n{price:,.0f} EGP\nhttps://www.amazon.eg/dp/{asin}")
         print(f"in-range matches: {matched}, already seen: {len(seen)}")
         time.sleep(random.uniform(10, 20))
