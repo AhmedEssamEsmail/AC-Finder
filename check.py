@@ -1,0 +1,66 @@
+import os, re, json, time, random, sys
+from curl_cffi import requests
+from bs4 import BeautifulSoup
+
+MAX_PRICE, MIN_PRICE = 28000, 10000          # MIN filters out accessories
+QUERIES = ["تكييف 2.25 حصان", "air conditioner 2.25 HP"]
+STATE = "seen.json"
+HP = re.compile(r"(?<![\d.,٫])(2[.,٫]25|٢[.,٫]٢٥)(?!\d)")
+HEADERS = {"Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8"}
+# price filter is in piasters: 10,000-28,000 EGP
+PARAMS = {"s": "price-asc-rank", "rh": f"p_36:{MIN_PRICE*100}-{MAX_PRICE*100}"}
+
+seen = json.load(open(STATE)) if os.path.exists(STATE) else {}
+
+
+def notify(text):
+    try:
+        requests.post(
+            f"https://api.telegram.org/bot{os.environ['TG_TOKEN']}/sendMessage",
+            data={"chat_id": os.environ["TG_CHAT"], "text": text}, timeout=20)
+    except Exception as e:
+        print("telegram error:", e)
+
+
+def fetch(q):
+    r = requests.get("https://www.amazon.eg/s", params={"k": q, **PARAMS},
+                     headers=HEADERS, timeout=30, impersonate="chrome124")
+    if r.status_code != 200 or "captcha" in r.text.lower():
+        print(f"blocked/failed: {r.status_code}")
+        return None
+    return BeautifulSoup(r.text, "html.parser")
+
+
+def run():
+    ok = True
+    for q in QUERIES:
+        soup = fetch(q)
+        if soup is None:
+            ok = False
+            continue
+        items = soup.select('div[data-component-type="s-search-result"]')
+        print(f"{q}: {len(items)} results")
+        for it in items:
+            asin = it.get("data-asin")
+            h2 = it.select_one("h2")
+            p = it.select_one("span.a-price span.a-offscreen")
+            if not (asin and h2 and p):
+                continue
+            title = h2.get_text(" ", strip=True)
+            if not HP.search(title):
+                continue
+            digits = re.sub(r"[^\d.]", "", p.get_text().replace(",", ""))
+            if not digits:
+                continue
+            price = float(digits)
+            if MIN_PRICE <= price < MAX_PRICE and price < seen.get(asin, 1e12):
+                seen[asin] = price
+                notify(f"{title[:150]}\n{price:,.0f} EGP\nhttps://www.amazon.eg/dp/{asin}")
+        time.sleep(random.uniform(2, 5))
+    json.dump(seen, open(STATE, "w"), ensure_ascii=False, indent=1)
+    return ok
+
+
+if __name__ == "__main__":
+    run()
+    sys.exit(0)
