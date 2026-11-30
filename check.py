@@ -1,4 +1,5 @@
 import os, re, json, csv, time, random
+from urllib.parse import urljoin
 from curl_cffi import requests
 from bs4 import BeautifulSoup
 
@@ -115,24 +116,64 @@ def commands():
 
 
 # ---------- Amazon ----------
+def results_soup(r):
+    if r.status_code != 200 or "captcha" in r.text.lower():
+        return None
+    soup = BeautifulSoup(r.text, "html.parser")
+    return soup if soup.select('div[data-component-type="s-search-result"]') else None
+
+
+def solve_verify(s, r, params):
+    # Akamai bm-verify interstitial: a meta-refresh to the same URL with a token
+    try:
+        m = re.search(r"URL='([^']*bm-verify[^']*)'", r.text)
+        if not m:
+            return None
+        time.sleep(5)
+        url = urljoin("https://www.amazon.eg", m.group(1).replace("&amp;", "&"))
+        soup = results_soup(s.get(url, headers=HEADERS, timeout=20))
+        if soup:
+            return soup
+        time.sleep(random.uniform(1, 2))
+        return results_soup(s.get("https://www.amazon.eg/s", params=params, headers=HEADERS, timeout=20))
+    except Exception as e:
+        print("verify solve error:", e)
+        return None
+
+
+def backoff(n, r):
+    if r is not None and r.status_code == 503:
+        ra = r.headers.get("Retry-After", "")
+        try:
+            return min(int(ra), 60) + random.uniform(0, 5)
+        except (ValueError, TypeError):
+            return min(10 * 2 ** (n - 1), 60) + random.uniform(0, 5)
+    return random.uniform(5, 10)
+
+
 def fetch(w):
     params = {"k": w["q"], "s": "price-asc-rank", "high-price": int(w["max"])}
     if w.get("min"):
         params["low-price"] = int(w["min"])
     for n, prof in enumerate(PROFILES, 1):
+        r = None
         try:
             s = requests.Session(impersonate=prof)
             s.get("https://www.amazon.eg/", headers=HEADERS, timeout=20)  # cookies first
-            time.sleep(random.uniform(2, 4))
+            time.sleep(random.uniform(1.5, 3))
+            s.get("https://www.amazon.eg/gp/bestsellers", headers=HEADERS, timeout=20)  # warm-up page
+            time.sleep(random.uniform(1.5, 3))
             r = s.get("https://www.amazon.eg/s", params=params, headers=HEADERS, timeout=20)
-            if r.status_code == 200 and "captcha" not in r.text.lower():
-                soup = BeautifulSoup(r.text, "html.parser")
-                if soup.select('div[data-component-type="s-search-result"]'):
-                    return soup
+            soup = results_soup(r)
+            if soup is None and "bm-verify" in r.text:
+                soup = solve_verify(s, r, params)
+            if soup is not None:
+                return soup
             print(f"attempt {n} ({prof}) failed: {r.status_code} len={len(r.text)}")
         except Exception as e:
             print(f"attempt {n} ({prof}) error: {e}")
-        time.sleep(random.uniform(5, 10))
+        if n < len(PROFILES):
+            time.sleep(backoff(n, r))
     return None
 
 
