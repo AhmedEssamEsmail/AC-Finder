@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r requirements.txt
+      - run: pip install curl_cffi beautifulsoup4
       - run: python check.py
         env:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
