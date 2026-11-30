@@ -3,7 +3,7 @@ from curl_cffi import requests
 from bs4 import BeautifulSoup
 
 MAX_PRICE, MIN_PRICE = 28000, 10000          # MIN filters out accessories
-QUERIES = ["تكييف 2.25 حصان", "air conditioner 2.25 HP"]
+QUERIES = ["تكييف 2.25 حصان", "air conditioner 2.25 HP", "تكييف 2.25 حصان انفرتر", "تكييف 2.25 حصان بارد فقط"]
 STATE = "seen.json"
 HP = re.compile(r"(?<![\d.,٫])(2[.,٫]25|٢[.,٫]٢٥)(?!\d)")
 HEADERS = {"Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8"}
@@ -23,13 +23,14 @@ def notify(text):
 
 
 def fetch(q):
-    r = requests.get("https://www.amazon.eg/s", params={"k": q, **PARAMS},
-                     headers=HEADERS, timeout=30, impersonate="chrome124")
-    if r.status_code != 200 or "captcha" in r.text.lower():
-        print(f"blocked/failed: {r.status_code}")
-        return None
-    return BeautifulSoup(r.text, "html.parser")
-
+    for attempt in range(3):
+        r = requests.get("https://www.amazon.eg/s", params={"k": q, **PARAMS},
+                         headers=HEADERS, timeout=30, impersonate="chrome124")
+        if r.status_code == 200 and "captcha" not in r.text.lower():
+            return BeautifulSoup(r.text, "html.parser")
+        print(f"attempt {attempt+1} failed: {r.status_code}")
+        time.sleep(random.uniform(3, 8))
+    return None
 
 def run():
     ok = True
