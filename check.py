@@ -152,10 +152,15 @@ def backoff(n, r):
 
 
 def fetch(w):
+    deadline = time.time() + 240  # stay well under the 8-min job timeout
+    n503 = 0
     params = {"k": w["q"], "s": "price-asc-rank", "high-price": int(w["max"])}
     if w.get("min"):
         params["low-price"] = int(w["min"])
     for n, prof in enumerate(PROFILES, 1):
+        if time.time() > deadline:
+            print("deadline reached, giving up")
+            break
         r = None
         try:
             s = requests.Session(impersonate=prof)
@@ -167,9 +172,14 @@ def fetch(w):
             soup = results_soup(r)
             if soup is None and "bm-verify" in r.text:
                 soup = solve_verify(s, r, params)
+                print("bm-verify solved" if soup is not None else "bm-verify not solved")
             if soup is not None:
                 return soup
             print(f"attempt {n} ({prof}) failed: {r.status_code} len={len(r.text)}")
+            n503 = n503 + 1 if r.status_code == 503 else 0
+            if n503 >= 3:  # same IP is throttled; more fingerprints won't help
+                print("3 consecutive 503s, giving up")
+                break
         except Exception as e:
             print(f"attempt {n} ({prof}) error: {e}")
         if n < len(PROFILES):
@@ -257,8 +267,7 @@ def run():
         return
     # one query per run, rotating; earlier watches get higher weight
     cycle = [i for i in range(len(active)) for _ in range(len(active) - i)]
-    rot = state.get("rot", 0)
-    state["rot"] = rot + 1
+    rot = now // 120  # time-derived: no per-run state write, advances each run at ~2-min cadence
     w = active[cycle[rot % len(cycle)]]
     soup = fetch(w)
     block(now, soup is None)
