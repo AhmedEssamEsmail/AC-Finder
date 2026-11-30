@@ -15,9 +15,10 @@ seen = json.load(open(STATE)) if os.path.exists(STATE) else {}
 
 def notify(text):
     try:
-        requests.post(
+        r = requests.post(
             f"https://api.telegram.org/bot{os.environ['TG_TOKEN']}/sendMessage",
             data={"chat_id": os.environ["TG_CHAT"], "text": text}, timeout=20)
+        print("telegram:", r.status_code, r.text[:80])
     except Exception as e:
         print("telegram error:", e)
 
@@ -36,7 +37,8 @@ def fetch(q):
 
 def run():
     ok = True
-    for q in QUERIES:
+    q = QUERIES[int(time.time() // 300) % len(QUERIES)]  # one query per run, rotating
+    for _ in [0]:
         soup = fetch(q)
         if soup is None:
             ok = False
@@ -44,6 +46,7 @@ def run():
         items = soup.select('div[data-component-type="s-search-result"]')
         t = soup.title.string.strip() if soup.title and soup.title.string else None
         print(f"{q}: {len(items)} results | title={t} | len={len(str(soup))}")
+        matched = 0
         for it in items:
             asin = it.get("data-asin")
             h2 = it.select_one("h2")
@@ -57,9 +60,12 @@ def run():
             if not digits:
                 continue
             price = float(digits)
+            if MIN_PRICE <= price < MAX_PRICE:
+                matched += 1
             if MIN_PRICE <= price < MAX_PRICE and price < seen.get(asin, 1e12):
                 seen[asin] = price
                 notify(f"{title[:150]}\n{price:,.0f} EGP\nhttps://www.amazon.eg/dp/{asin}")
+        print(f"in-range matches: {matched}, already seen: {len(seen)}")
         time.sleep(random.uniform(10, 20))
     json.dump(seen, open(STATE, "w"), ensure_ascii=False, indent=1)
     return ok
