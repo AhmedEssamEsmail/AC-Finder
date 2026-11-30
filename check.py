@@ -22,17 +22,23 @@ def notify(text):
     except Exception as e:
         print("telegram error:", e)
 
-PROFILES = ["chrome124", "chrome", "safari17_0"]
+PROFILES = ["chrome124", "chrome120", "safari17_0", "edge101", "chrome116", "chrome110"]
 def fetch(q):
-    for attempt in range(3):
-        r = requests.get("https://www.amazon.eg/s", params={"k": q, **PARAMS},
-                         headers=HEADERS, timeout=30, impersonate=PROFILES[attempt])
-        if r.status_code == 200 and "captcha" not in r.text.lower():
-            soup = BeautifulSoup(r.text, "html.parser")
-            if soup.select('div[data-component-type="s-search-result"]'):
-                return soup
-        print(f"attempt {attempt+1} failed: {r.status_code}")
-        time.sleep(random.uniform(8, 15))
+    for attempt, prof in enumerate(PROFILES):
+        try:
+            s = requests.Session(impersonate=prof)
+            s.get("https://www.amazon.eg/", headers=HEADERS, timeout=30)  # get cookies first
+            time.sleep(random.uniform(2, 4))
+            r = s.get("https://www.amazon.eg/s", params={"k": q, **PARAMS},
+                      headers=HEADERS, timeout=30)
+            if r.status_code == 200 and "captcha" not in r.text.lower():
+                soup = BeautifulSoup(r.text, "html.parser")
+                if soup.select('div[data-component-type="s-search-result"]'):
+                    return soup
+            print(f"attempt {attempt+1} ({prof}) failed: {r.status_code} len={len(r.text)}")
+        except Exception as e:
+            print(f"attempt {attempt+1} ({prof}) error: {e}")
+        time.sleep(random.uniform(5, 10))
     return None
 
 def run():
