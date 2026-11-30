@@ -3,7 +3,7 @@ from curl_cffi import requests
 from bs4 import BeautifulSoup
 
 MAX_PRICE, MIN_PRICE = 28000, 10000          # MIN filters out accessories
-QUERIES = ["تكييف 2.25 حصان", "air conditioner 2.25 HP", "تكييف 2.25 حصان انفرتر", "تكييف 2.25 حصان بارد فقط"]
+QUERIES = ["تكييف 2.25", "Ac 2.25", "Air conditioner 2.25"]
 STATE = "seen.json"
 HP = re.compile(r"(?<![\d.,٫])(2[.,٫]25|٢[.,٫]٢٥)(?!\d)")
 HEADERS = {"Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8"}
@@ -21,15 +21,17 @@ def notify(text):
     except Exception as e:
         print("telegram error:", e)
 
-
+PROFILES = ["chrome124", "chrome", "safari17_0"]
 def fetch(q):
     for attempt in range(3):
         r = requests.get("https://www.amazon.eg/s", params={"k": q, **PARAMS},
-                         headers=HEADERS, timeout=30, impersonate="chrome124")
+                         headers=HEADERS, timeout=30, impersonate=PROFILES[attempt])
         if r.status_code == 200 and "captcha" not in r.text.lower():
-            return BeautifulSoup(r.text, "html.parser")
+            soup = BeautifulSoup(r.text, "html.parser")
+            if soup.select('div[data-component-type="s-search-result"]'):
+                return soup
         print(f"attempt {attempt+1} failed: {r.status_code}")
-        time.sleep(random.uniform(3, 8))
+        time.sleep(random.uniform(8, 15))
     return None
 
 def run():
@@ -58,7 +60,7 @@ def run():
             if MIN_PRICE <= price < MAX_PRICE and price < seen.get(asin, 1e12):
                 seen[asin] = price
                 notify(f"{title[:150]}\n{price:,.0f} EGP\nhttps://www.amazon.eg/dp/{asin}")
-        time.sleep(random.uniform(2, 5))
+        time.sleep(random.uniform(10, 20))
     json.dump(seen, open(STATE, "w"), ensure_ascii=False, indent=1)
     return ok
 
