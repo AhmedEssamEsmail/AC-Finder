@@ -1,11 +1,32 @@
 {
- "offset": 0,
+ "offset": 295165197,
  "min_drop_pct": 1,
  "min_drop_egp": 100,
  "block_alert_min": 60,
  "watches": [
-  {"q": "تكييف 2.25", "max": 28000, "min": 10000, "must": "2.25", "exclude": [], "paused": false},
-  {"q": "Ac 2.25", "max": 28000, "min": 10000, "must": "2.25", "exclude": [], "paused": false},
-  {"q": "Air conditioner 2.25", "max": 28000, "min": 10000, "must": "2.25", "exclude": [], "paused": false}
+  {
+   "q": "تكييف 2.25",
+   "max": 28000,
+   "min": 10000,
+   "must": "2.25",
+   "exclude": [],
+   "paused": false
+  },
+  {
+   "q": "Ac 2.25",
+   "max": 28000,
+   "min": 10000,
+   "must": "2.25",
+   "exclude": [],
+   "paused": false
+  },
+  {
+   "q": "Air conditioner 2.25",
+   "max": 28000,
+   "min": 10000,
+   "must": "2.25",
+   "exclude": [],
+   "paused": false
+  }
  ]
 }
