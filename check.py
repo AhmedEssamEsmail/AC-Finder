@@ -8,7 +8,7 @@ STATE = "seen.json"
 HP = re.compile(r"(?<![\d.,٫])(2[.,٫]25|٢[.,٫]٢٥)(?!\d)")
 HEADERS = {"Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8"}
 # price filter is in piasters: 10,000-28,000 EGP
-PARAMS = {"s": "price-asc-rank", "rh": f"p_36:{MIN_PRICE*100}-{MAX_PRICE*100}"}
+PARAMS = {}
 
 seen = json.load(open(STATE)) if os.path.exists(STATE) else {}
 
@@ -39,7 +39,8 @@ def run():
             ok = False
             continue
         items = soup.select('div[data-component-type="s-search-result"]')
-        print(f"{q}: {len(items)} results")
+        t = soup.title.string.strip() if soup.title and soup.title.string else None
+        print(f"{q}: {len(items)} results | title={t} | len={len(str(soup))}")
         for it in items:
             asin = it.get("data-asin")
             h2 = it.select_one("h2")
